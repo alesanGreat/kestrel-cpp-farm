@@ -56,8 +56,9 @@ jobs:
         run: |
           $exe = Get-ChildItem build -Recurse -Filter icekeys.exe | Select-Object -First 1
           if (-not $exe) { throw 'no se generó icekeys.exe (el target de CMake debe llamarse icekeys)' }
-          & $exe.FullName --selftest
-          if ($LASTEXITCODE -ne 0) { throw "selftest falló (exit $LASTEXITCODE)" }
+          & $exe.FullName --selftest 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'selftest.txt')
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { throw "selftest falló (exit $code)" }
 
       - name: Package with provenance
         env:
@@ -68,6 +69,7 @@ jobs:
           New-Item -ItemType Directory -Force $pkg | Out-Null
           $exe = Get-ChildItem build -Recurse -Filter icekeys.exe | Select-Object -First 1
           Copy-Item $exe.FullName (Join-Path $pkg 'icekeys.exe')
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'selftest.txt') (Join-Path $pkg 'selftest.txt')
           $files = [ordered]@{ 'icekeys.exe' = [ordered]@{ sha256 = (Get-FileHash (Join-Path $pkg 'icekeys.exe') -Algorithm SHA256).Hash.ToLowerInvariant() } }
           [ordered]@{ schema = 'valis.farm-provenance.v1'; project = 'Kestrel'; label = $env:LABEL; source_sha = $env:SRC_SHA; built_at = [DateTimeOffset]::UtcNow.ToString('o'); files = $files } |
             ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $pkg 'provenance.json')
